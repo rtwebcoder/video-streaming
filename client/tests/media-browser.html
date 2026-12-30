@@ -1,0 +1,83 @@
+﻿<!doctype html><meta charset="utf-8"><title>ConnectLive media regression test</title>
+<style>body{font:18px system-ui;background:#101525;color:white;padding:32px}button{padding:16px}pre{white-space:pre-wrap}video{width:240px}</style>
+<h1>Browser media regression test</h1>
+<p>Synthetic media only. No camera or microphone access. Nothing is played through speakers.</p>
+<button id="run">Run media tests</button><pre id="result">Ready</pre>
+<video id="left" autoplay muted playsinline></video><video id="right" autoplay muted playsinline></video>
+<script type="module">
+import { MediaPeer } from '../src/mediaPeer.mjs';
+const result = document.querySelector('#result');
+const log = text => result.textContent += '\n' + text;
+const delay = ms => new Promise(r => setTimeout(r, ms));
+const assert = (condition, text) => { if (!condition) throw Error(text); };
+async function until(check, text) {
+  for(let n=0;n<100;n++) { if(await check())return; await delay(100); }
+  throw Error(text);
+}
+async function received(peer) {
+  const counters = {audio:0, video:0};
+  (await peer.pc.getStats()).forEach(s => {
+    if(s.type==='inbound-rtp') counters[s.kind] = s.kind==='video' ? s.framesDecoded || 0 : s.packetsReceived || 0;
+  });
+  return counters;
+}
+document.querySelector('#run').onclick = async () => {
+  result.textContent = 'Running';
+  document.querySelector('#run').disabled = true;
+  const context = new AudioContext();
+  await context.resume();
+  const cleanups = [];
+  const errors = [];
+  function source(color) {
+    const canvas = document.createElement('canvas');canvas.width=320;canvas.height=180;
+    const ctx = canvas.getContext('2d');
+    let frame=0;
+    const timer = setInterval(()=>{ctx.fillStyle=color;ctx.fillRect(0,0,320,180);ctx.fillStyle='white';ctx.fillText(String(++frame),50,50)},50);
+    const video = canvas.captureStream(20).getVideoTracks()[0];
+    const oscillator = context.createOscillator();
+    const dest = context.createMediaStreamDestination();
+    oscillator.connect(dest);oscillator.start();
+    const audio=dest.stream.getAudioTracks()[0];
+    cleanups.push(()=>{clearInterval(timer);video.stop();audio.stop();oscillator.stop()});
+    return {audio,video};
+  }
+  const leftTracks = source('purple'), rightTracks = source('teal');
+  let currentLeft={},currentRight={};
+  let left,right;
+  const make=(side,getTracks,other)=>new MediaPeer({config:{iceServers:[]},getTracks,
+    send:async(type,value)=>{setTimeout(()=>other().signal(type,value).catch(e=>errors.push(e)),0)},
+    onStream:stream=>{const el=document.getElementById(side);el.srcObject=stream;el.play().catch(e=>{if(e.name!=='AbortError')errors.push(e)})},
+    onState:state=>log(side+': '+state),onError:e=>errors.push(e)});
+  try {
+    left=make('left',()=>currentLeft,()=>right);
+    right=make('right',()=>currentRight,()=>left);
+    await left.start();
+    await until(()=>left.pc.connectionState==='connected'&&right.pc.connectionState==='connected','Empty-device connection failed');
+    log('PASS: negotiated both directions with devices off');
+    currentLeft=leftTracks;currentRight=rightTracks;
+    await Promise.all([left.updateTracks(),right.updateTracks()]);
+    await until(async()=>{const a=await received(left),b=await received(right);return a.audio>5&&a.video>5&&b.audio>5&&b.video>5},'Audio/video did not arrive in both directions');
+    log('PASS: late microphone and camera enabled; audio packets and decoded video on both peers');
+    currentLeft={};currentRight={};
+    await Promise.all([left.updateTracks(),right.updateTracks()]);
+    await delay(300);
+    const beforeL=await received(left),beforeR=await received(right);
+    currentLeft=leftTracks;currentRight=rightTracks;
+    await Promise.all([left.updateTracks(),right.updateTracks()]);
+    await until(async()=>{const a=await received(left),b=await received(right);return a.audio>beforeL.audio+5&&a.video>beforeL.video+5&&b.audio>beforeR.audio+5&&b.video>beforeR.video+5},'Media failed after mute/unmute');
+    log('PASS: microphone and camera off/on resumed both ways');
+    const screen=source('orange');currentLeft={...leftTracks,screen:screen.video};
+    await left.updateTracks();
+    assert(left.slots.video.sender.track===screen.video,'Screen was not selected');
+    currentLeft=leftTracks;await left.updateTracks();
+    assert(left.slots.video.sender.track===leftTracks.video,'Camera was not restored');
+    assert(left.pc.getTransceivers().length===2&&right.pc.getTransceivers().length===2,'Extra transceivers appeared');
+    assert(errors.length===0,errors.map(e=>e.message).join('; '));
+    log('PASS: screen/camera switching keeps two negotiated slots');
+    log('ALL BROWSER MEDIA TESTS PASSED');
+  } catch(e) {log('FAIL: '+e.message)} finally {
+    left?.close();right?.close();cleanups.forEach(fn=>fn());await context.close();
+    document.querySelector('#run').disabled=false;
+  }
+};
+</script>

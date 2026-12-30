@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "node ../dev.cjs client",
     "build": "vite build",
+    "test": "node --test tests/*.test.mjs",
     "preview": "vite preview"
   },
   "keywords": [],

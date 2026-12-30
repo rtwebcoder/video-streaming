@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, useMemo } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import {
   Mic,
@@ -20,36 +20,48 @@ import {
 import { socket, request } from "./socket";
 import useWebRTC from "./hooks/useWebRTC";
 
-function Tile({ stream, videoTrack, audioTrack, local, camera, mic, name, connectionState }) {
+function Tile({ stream, local, camera, mic, name, connectionState }) {
   const ref = useRef();
+  const audioRef = useRef();
+  const [audioBlocked, setAudioBlocked] = useState(false);
   useEffect(() => {
     const video = ref.current;
     if (!video) return;
-    if (videoTrack) {
-      videoTrack.attach(video);
-      return () => videoTrack.detach(video);
-    }
-    video.srcObject = stream || null;
+    const videoTracks = stream?.getVideoTracks() || [];
+    video.srcObject = videoTracks.length ? new MediaStream(videoTracks) : null;
+    // Video always plays muted; autoplay restrictions on sound must not hide it.
+    video.muted = true;
+    if (video.srcObject) video.play().catch(() => {});
     return () => { video.srcObject = null; };
-  }, [stream, videoTrack]);
-  const audioRef = useRef();
+  }, [stream]);
   useEffect(() => {
     const audio = audioRef.current;
-    if (!audio || !audioTrack) return;
-    audioTrack.attach(audio);
+    if (!audio) return;
+    let alive = true;
+    const audioTracks = stream?.getAudioTracks() || [];
+    audio.srcObject = audioTracks.length ? new MediaStream(audioTracks) : null;
     audio.muted = false;
-    return () => audioTrack.detach(audio);
-  }, [audioTrack]);
+    setAudioBlocked(false);
+    if (audio.srcObject) audio.play().catch(error => {
+      if (alive && error.name === 'NotAllowedError') setAudioBlocked(true);
+    });
+    return () => { alive = false; audio.srcObject = null; };
+  }, [stream]);
   return (
     <div className="tile">
       <video
         ref={ref}
-        muted={local}
+        muted
         playsInline
         autoPlay
         style={{ opacity: camera ? 1 : 0 }}
       />
       {!local && <audio ref={audioRef} autoPlay playsInline />}
+      {!local && audioBlocked && (
+        <button className="audio-unlock" onClick={() => {
+          audioRef.current?.play().then(() => setAudioBlocked(false)).catch(() => setAudioBlocked(true));
+        }}>Enable speaker audio</button>
+      )}
       {!camera && <b>{name[0]?.toUpperCase()}</b>}
       <label>
         {!mic && <MicOff />}
@@ -94,8 +106,12 @@ export default function Meeting() {
     generation = useRef({}),
     bottom = useRef();
   const tracks = { audio: media.audio, video: media.video, screen: media.screen };
-  const { peers, status, audioBlocked, enableAudio, isHost, locked, removed } =
+  const { peers, status, isHost, locked, removed } =
     useWebRTC(code, name, tracks, notify);
+  const localStream = useMemo(() => {
+    const track = media.screen || media.video;
+    return track ? new MediaStream([track]) : null;
+  }, [media.screen, media.video]);
   useEffect(() => {
     let live = true;
     async function check() {
@@ -277,7 +293,7 @@ export default function Meeting() {
   const local = (
     <Tile
       local
-      stream={tracks.screen || tracks.video ? new MediaStream([tracks.screen || tracks.video]) : null}
+      stream={localStream}
       camera={tracks.screen || tracks.video}
       mic={media.audio}
       name={name ? name + " (you)" : draft || "You"}
@@ -345,11 +361,6 @@ export default function Meeting() {
         )}
         {status}
       </div>
-      {audioBlocked && (
-        <button onClick={enableAudio} className="primary">
-          Enable speaker audio
-        </button>
-      )}
       {alert}
       <div className="stage">
         <div className="tiles">
