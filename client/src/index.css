@@ -275,17 +275,26 @@ footer {
 .tile {
   position: relative;
   display: grid;
-  place-items: center;
+  grid-template-rows: minmax(0, 1fr) auto;
+  padding: 0;
   background: #11162a;
   color: white;
   overflow: hidden;
   min-height: 0;
 }
 .lobby .tile {
-  aspect-ratio: 16/10;
   margin-bottom: 15px;
 }
-video {
+.tile-media {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  overflow: hidden;
+  aspect-ratio: 16 / 9;
+  background: #080c1c;
+}
+.tile-media video {
   position: absolute;
   width: 100%;
   height: 100%;
@@ -298,14 +307,25 @@ video {
   background: #6652d9;
   border-radius: 100%;
 }
-.tile label {
-  position: absolute;
-  bottom: 10px;
-  left: 10px;
-  background: #0009;
-  padding: 6px 12px;
-  border-radius: 10px;
-  max-width: 90%;
+.tile-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: 8px 10px;
+  border-top: 1px solid #ffffff1c;
+}
+.tile-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 110px;
+  min-width: 0;
+  font-size: 14px;
+}
+.tile-name span {
+  overflow-wrap: anywhere;
 }
 .row {
   flex-wrap: wrap;
@@ -341,9 +361,13 @@ select {
   align-content: center;
   overflow: auto;
 }
+.tiles {
+  grid-auto-rows: max-content;
+  align-content: start;
+}
 .tiles > * {
   min-width: 0;
-  aspect-ratio: 16 / 9;
+  align-self: start;
 }
 .tile audio {
   position: absolute;
@@ -351,6 +375,58 @@ select {
   height: 1px;
   opacity: 0;
   pointer-events: none;
+}
+.tile[hidden], .tiles > [hidden] {
+  display: none;
+}
+.tile video {
+  transition: transform 0.18s ease;
+}
+.tile-tools {
+  display: flex;
+  flex-shrink: 0;
+  gap: 4px;
+  padding: 0;
+  border-radius: 12px;
+  background: none;
+}
+.tile-tools button {
+  padding: 8px;
+  min-height: 36px;
+  border-radius: 8px;
+  color: white;
+}
+.tile-tools .zoom-reset {
+  min-width: 52px;
+  font-size: 12px;
+}
+.tiles.focus-view {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(220px, 1fr);
+  align-content: stretch;
+}
+.tiles.focus-view > .focused {
+  align-self: stretch;
+}
+.tiles.focus-view .tile-media {
+  aspect-ratio: auto;
+}
+.focus-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.audio-help, .mic-level p {
+  font-size: 12px;
+  line-height: 1.5;
+}
+.mic-level meter {
+  flex: 1;
+  min-width: 50px;
+  width: 100%;
 }
 .tile .audio-unlock {
   position: absolute;
@@ -405,8 +481,22 @@ select {
   }
   .tiles {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-auto-rows: minmax(120px, 1fr);
+    grid-auto-rows: max-content;
     align-content: start;
+  }
+  .tile-tools {
+    gap: 2px;
+  }
+  .tile-tools button {
+    padding: 5px;
+    min-height: 32px;
+  }
+  .tile-tools svg {
+    width: 16px;
+    height: 16px;
+  }
+  .tile-tools .zoom-reset {
+    min-width: 40px;
   }
   .stage {
     position: relative;
@@ -447,5 +537,72 @@ select {
   }
   article {
     padding: 18px;
+  }
+}
+@media (max-width: 600px) {
+  .call {
+    width: calc(100% - 16px);
+    gap: 8px;
+  }
+  .call-info {
+    margin: 6px 0 0;
+    gap: 4px 10px;
+    font-size: 12px;
+  }
+  .call-info > .row {
+    width: 100%;
+    margin: 0;
+    justify-content: space-between;
+  }
+  .call-info button {
+    min-height: 40px;
+    padding: 7px;
+    font-size: 12px;
+  }
+  .call-status {
+    margin-left: auto;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .stage {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tiles {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: max-content;
+    align-content: start;
+    gap: 12px;
+  }
+  .tiles > .tile-local {
+    order: 1;
+  }
+  .tile {
+    border-radius: 14px;
+  }
+  .tile-media {
+    aspect-ratio: 4 / 3;
+  }
+  .tile-local .tile-media {
+    aspect-ratio: 16 / 9;
+  }
+  .tile-tools button {
+    min-width: 40px;
+    min-height: 44px;
+  }
+  .tile-tools svg {
+    width: 18px;
+    height: 18px;
+  }
+  .call-controls {
+    margin: 0;
+    gap: 5px;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .call-controls button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .focus-bar {
+    flex-wrap: wrap;
   }
 }

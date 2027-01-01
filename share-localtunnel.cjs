@@ -22,9 +22,12 @@ function findFreePort() {
 
 async function start() {
   const port = await findFreePort();
-  const tunnel = spawn("npx.cmd", ["--yes", "localtunnel", "--port", String(port)], {
+  // Reuse an installed CLI when supplied, avoiding a registry lookup on every restart.
+  const installedCli = process.argv[2];
+  const tunnel = spawn(installedCli ? process.execPath : "npx.cmd",
+    installedCli ? [installedCli, "--port", String(port)] : ["--yes", "localtunnel", "--port", String(port)], {
     cwd: __dirname,
-    shell: true,
+    shell: !installedCli,
     stdio: ["ignore", "pipe", "pipe"],
   });
   let preview;

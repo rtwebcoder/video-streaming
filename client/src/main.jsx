@@ -1,4 +1,4 @@
-import React, { useState, useEffect, lazy, Suspense } from "react";
+import React, { useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import {
   BrowserRouter,
@@ -21,14 +21,37 @@ import {
 } from "lucide-react";
 import { request } from "./socket";
 import Globe from "./components/Globe";
+import Meeting from "./Meeting";
 import "@fontsource-variable/manrope";
 import "./index.css";
-const Meeting = lazy(() => import("./Meeting"));
+class AppErrorBoundary extends React.Component {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch(error) {
+    console.error("ConnectLive could not display the page:", error);
+  }
+  render() {
+    if (this.state.failed) return (
+      <main className="startup-screen" role="alert">
+        <h1>Could not open the meeting</h1>
+        <p>Reload this page to try again. If you opened the invite inside a messaging app, try opening the same link in Chrome or Safari.</p>
+        <a href={window.location.href}>Reload page</a>
+      </main>
+    );
+    return this.props.children;
+  }
+}
 function Header({ home }) {
-  const [light, set] = useState(localStorage.theme === "light");
+  const [light, set] = useState(() => {
+    try { return localStorage.theme === "light"; }
+    catch { return false; }
+  });
   useEffect(() => {
     document.documentElement.classList.toggle("light", light);
-    localStorage.theme = light ? "light" : "dark";
+    try { localStorage.theme = light ? "light" : "dark"; }
+    catch { /* The theme still works when browser storage is unavailable. */ }
   }, [light]);
   return (
     <header>
@@ -162,8 +185,8 @@ function Home() {
   );
 }
 createRoot(document.getElementById("root")).render(
+  <AppErrorBoundary>
   <BrowserRouter>
-    <Suspense fallback="Loading…">
       <Routes>
         <Route path="/" element={<Home />} />
         <Route
@@ -184,6 +207,6 @@ createRoot(document.getElementById("root")).render(
           }
         />
       </Routes>
-    </Suspense>
-  </BrowserRouter>,
+  </BrowserRouter>
+  </AppErrorBoundary>,
 );

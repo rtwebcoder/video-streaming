@@ -1,6 +1,7 @@
 // Temporary HTTPS preview through localhost.run. Stop this process to close the link.
 const { spawn, execFileSync } = require("node:child_process");
 const path = require("node:path");
+const port = Number(process.argv[2]) || 5190;
 
 execFileSync(process.execPath, ["node_modules/vite/bin/vite.js", "build"], {
   cwd: path.join(__dirname, "client"),
@@ -15,7 +16,7 @@ const tunnel = spawn("ssh", [
   "-o", "ConnectTimeout=10",
   "-o", "ServerAliveInterval=30",
   "-o", "ExitOnForwardFailure=yes",
-  "-R", "80:127.0.0.1:5189",
+  "-R", `80:127.0.0.1:${port}`,
   "nokey@localhost.run",
 ], { stdio: ["ignore", "pipe", "pipe"] });
 
@@ -26,10 +27,11 @@ function stop() {
   tunnel.kill();
 }
 function onOutput(chunk) {
+  process.stdout.write(chunk);
   output = (output + chunk.toString()).slice(-16384);
   const url = output.match(/https:\/\/[a-z0-9-]+\.app\.lhr\.life\b/)?.[0];
   if (!url || preview) return;
-  preview = spawn(process.execPath, ["server/preview.js", url], {
+  preview = spawn(process.execPath, ["server/preview.js", url, String(port)], {
     cwd: __dirname,
     stdio: "inherit",
   });
